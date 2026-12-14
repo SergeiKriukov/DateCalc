@@ -64,21 +64,18 @@ public final class DateManager {
         return dateFormatter.date(from: "\(dateString) \(safeTime)") ?? Date()
     }
 
+    /// Количество переходов через полночь, без учёта времени суток.
     public func days(from startDate: Date, to endDate: Date) -> Int {
-        let dateComponents = calendar.dateComponents([.day], from: startDate, to: endDate)
-        return dateComponents.day ?? 0
+        daysBetween(startDate: startDate, endDate: endDate)
     }
 
-    func hours(from startDate: Date, to endDate: Date) -> Int {
-        let dateComponents = calendar.dateComponents([.day, .hour, .minute], from: startDate, to: endDate)
-        return dateComponents.hour ?? 0
+    /// Все полные часы между моментами, включая часы за полные сутки.
+    public func hours(from startDate: Date, to endDate: Date) -> Int {
+        Int(endDate.timeIntervalSince(startDate) / 3600)
     }
 
     public func hoursOf(_ date: Date) -> Int {
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "HH"
-        let hourString = dateFormatter.string(from: date)
-        return Int(hourString) ?? 0
+        Calendar.current.component(.hour, from: date)
     }
 
     public func nextAfter(_ date: Date, days: Int) -> Date {

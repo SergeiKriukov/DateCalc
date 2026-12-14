@@ -55,7 +55,10 @@ public struct BusinessCalendar: Sendable {
     public func version(for year: Int) -> String? { years[year]?.version.versionId }
 
     public func day(on date: Date) throws -> Day {
-        let calendar = Calendar(identifier: .gregorian)
+        try day(on: date, civil: Calendar(identifier: .gregorian))
+    }
+
+    func day(on date: Date, civil calendar: Calendar) throws -> Day {
         let year = calendar.component(.year, from: date)
         guard let data = years[year] else { throw Failure.missingYear(year) }
         guard let ordinal = calendar.ordinality(of: .day, in: .year, for: date),
@@ -86,20 +89,51 @@ public struct BusinessCalendar: Sendable {
         return current
     }
 
+    /// Для срока начало исключено. Обе границы учитываются только при явном запросе диапазона.
+    public static func calendarDays(from start: Date, through end: Date, includingStart: Bool = false) throws -> Int {
+        let difference = daysBetween(startDate: start, endDate: end)
+        guard difference >= 0 else { throw Failure.invalidRange }
+        return difference + (includingStart ? 1 : 0)
+    }
+
+    /// Список дат для интерфейсов, показывающих состав периода.
+    public struct DayList: Sendable {
+        public let dates: [Date]
+        public let workingDates: [Date]
+    }
+
+    public func dates(from start: Date, through end: Date, includingStart: Bool = false) throws -> DayList {
+        var dates = [Date]()
+        var working = [Date]()
+        try visitDays(from: start, through: end, includingStart: includingStart) { date, day in
+            dates.append(date)
+            if day.isWorking { working.append(date) }
+        }
+        return DayList(dates: dates, workingDates: working)
+    }
+
     public func workingDays(from start: Date, through end: Date, includingStart: Bool = false) throws -> Int {
+        var count = 0
+        try visitDays(from: start, through: end, includingStart: includingStart) { _, day in
+            if day.isWorking { count += 1 }
+        }
+        return count
+    }
+
+    private func visitDays(from start: Date, through end: Date, includingStart: Bool,
+                           visit: (Date, Day) -> Void) throws {
         let calendar = Calendar(identifier: .gregorian)
         var current = calendar.startOfDay(for: start)
         let last = calendar.startOfDay(for: end)
         guard current <= last else { throw Failure.invalidRange }
-        let first = try day(on: current)
-        var count = includingStart && first.isWorking ? 1 : 0
+        let first = try day(on: current, civil: calendar)
+        if includingStart { visit(current, first) }
         while current < last {
-            guard let next = calendar.date(byAdding: .day, value: 1, to: current) else {
+            guard let next = calendar.date(byAdding: .day, value: 1, to: current), next > current else {
                 throw Failure.invalidRange
             }
             current = next
-            if try day(on: current).isWorking { count += 1 }
+            visit(current, try day(on: current, civil: calendar))
         }
-        return count
     }
 }

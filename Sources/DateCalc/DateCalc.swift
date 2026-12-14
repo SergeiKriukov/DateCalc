@@ -3,30 +3,36 @@
 
 import SwiftUI
 
-/// Супер-Функция для расчета количества дней между двумя датами
+/// Срок в днях исключает дату события и включает конечную дату.
+/// Для обычного списка дат с обеими границами задайте includeFirstDay явно.
+/// Для обратного диапазона возвращаются пустые списки и ноль.
 public func daysBetweenDates(country: String, region: String, subregion: String,
                       calendarType: String,
                       startDate: Date, endDate: Date,
-                      includeFirstDay: Bool) -> (Int, [Date], [Date], [Date], Bool, Date?) {
-    let calendar = Calendar.current
-    let dateManager = DateManager.shared
+                      includeFirstDay: Bool = false) -> (Int, [Date], [Date], [Date], Bool, Date?) {
+    let civil = Calendar(identifier: .gregorian)
+    var current = civil.startOfDay(for: startDate)
+    let last = civil.startOfDay(for: endDate)
+    guard current <= last else { return (0, [], [], [], false, nil) }
     var allDays = [Date]()
     var workingDays = [Date]()
     var realWorkingDays = [Date]()
-    let daysDifference = calendar.dateComponents([.day], from: startDate, to: endDate).day ?? 0
-
-    var current = startDate.nextDay
-    while current.zeroHours <= endDate.zeroHours {
+    if includeFirstDay {
         allDays.append(current)
-        if current.isWorking { workingDays.append(current) }
-        if dateManager.isRealWorking(current) { realWorkingDays.append(current) }
-        current = current.nextDay
     }
-
-    return (daysDifference, allDays, workingDays, realWorkingDays, false, nil)
+    while current < last {
+        guard let next = civil.date(byAdding: .day, value: 1, to: current), next > current else { break }
+        current = next
+        allDays.append(current)
+    }
+    for day in allDays {
+        if day.isWorking { workingDays.append(day) }
+        if DateManager.shared.isRealWorking(day) { realWorkingDays.append(day) }
+    }
+    return (allDays.count, allDays, workingDays, realWorkingDays, false, nil)
 }
 
-/// Супер-Функция для определения даты через определенное количество дней
+/// Сдвиг отсчитывается со следующего или предыдущего дня.
 public func dateAfterDays(country: String, region: String, subregion: String,
                    calendarType: String,
                    initialDate: Date,
@@ -35,6 +41,7 @@ public func dateAfterDays(country: String, region: String, subregion: String,
                    directionFuture: Bool) -> (Date, String) {
     
     let dateManager = DateManager.shared
+    guard days >= 0 else { return (initialDate, "Ошибка: укажите неотрицательное количество дней.") }
     var dayType = ""
     var resultDate = initialDate
     var initDays = days
@@ -66,6 +73,8 @@ public func dateAfterDays(country: String, region: String, subregion: String,
     return (resultDate, dayType)
 }
 
+/// Для переноса берёт саму дату, если она рабочая. Для поиска строго следующего
+/// дня используйте BusinessCalendar.nextWorkingDay(from:).
 public func nextWorkingAfter(_ date: Date) -> Date {
     var current = date
     while !DateManager.shared.isRealWorking(current) {
@@ -76,7 +85,7 @@ public func nextWorkingAfter(_ date: Date) -> Date {
 
 /// Количество дней между датами
 public func daysBetween(startDate: Date, endDate: Date) -> Int {
-    let calendar = Calendar.current
+    let calendar = Calendar(identifier: .gregorian)
     let start = calendar.startOfDay(for: startDate)
     let end = calendar.startOfDay(for: endDate)
     let components = calendar.dateComponents([.day], from: start, to: end)
