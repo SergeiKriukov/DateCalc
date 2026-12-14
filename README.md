@@ -5,15 +5,13 @@
 [![Swift](https://img.shields.io/badge/Swift-5.10+-orange.svg)](https://swift.org)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Библиотека для юридически значимого подсчёта дней (календарных, рабочих) с учётом российских праздников и переносов выходных дней.
+Библиотека для подсчёта календарных и рабочих дней с учётом российских праздников и переносов выходных.
 
 <img width="788" alt="image" src="https://github.com/user-attachments/assets/ea4eef62-def0-4ed0-ab83-0f310a8a2ef5">
 
 ## ✨ Особенности
 
-- 📅 **Точные расчёты**: Учёт российских праздников и переносов выходных дней
-- ⚖️ **Юридическая точность**: Соответствие Трудовому кодексу РФ
-- 🏛️ **Полный календарь**: Данные с 2015 по 2026 год включительно
+- Производственный календарь России на 2022–2027 годы и обновления из BusinessCalendar.
 - 🔧 **Простота использования**: Чистый Swift API
 - 📱 **Кроссплатформенность**: iOS 15+ и macOS 13+
 - 🎯 **Расширения типов**: Удобные методы для `Date` и `Int`
@@ -32,15 +30,45 @@ https://github.com/SergeiKriukov/DateCalc.git
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/SergeiKriukov/DateCalc.git", .upToNextMajor(from: "1.0.0"))
+    .package(url: "https://github.com/SergeiKriukov/DateCalc.git", branch: "main")
 ]
 ```
 
-### Ручная установка
+### Производственный календарь России
 
-1. Скачайте папку `Sources/DateCalc`
-2. Перетащите её в ваш Xcode проект
-3. Убедитесь, что включены опции `Copy items if needed` и `Create groups`
+Подключайте пакет через Swift Package Manager, чтобы Xcode включил в приложение файлы календаря.
+Пакет содержит федеральную пятидневку `RU-FEDERAL` из BusinessCalendar за 2022–2027 годы.
+Выпуски скопированы без изменений из `BusinessCalendar-site/server/php/data` (коммит `663c02c`).
+Для 2027 года используется `RU-FEDERAL-2027-v2`.
+
+```swift
+import DateCalc
+
+func inspect(_ date: Date) async throws {
+    let calendar = await BusinessCalendar.updated()
+    let day = try calendar.day(on: date)
+    print(day.date, day.type, day.isWorking, day.shortened)
+    let next = try calendar.nextWorkingDay(from: date)
+    let due = try calendar.nextWorkingDay(from: date, includingStart: true)
+    let before = try calendar.addingWorkingDays(-5, to: next)
+    let count = try calendar.workingDays(from: before, through: due, includingStart: true)
+    print(count, calendar.availableYears)
+}
+```
+
+- `BusinessCalendar.current` возвращает снимок сразу и работает без сети.
+- `await BusinessCalendar.updated()` проверяет [каталог BusinessCalendar](https://calendar.legalic.ru/api/v1/calendars)
+  при первом вызове в процессе, затем раз в сутки. После ошибки повтор возможен через пять минут.
+  Загружаются только более новые выпуски со статусом `OFFICIAL`. Даты пользователя на сервер не передаются.
+  Проверяются версия, полный ряд дат, итоги и SHA-256 по правилам BusinessCalendar.
+  Проверенные файлы сохраняются в `Caches/DateCalc/RU-FEDERAL`.
+- Используйте один снимок на весь расчёт. Даты считаются по григорианскому календарю в локальном часовом поясе.
+  `workingDays` включает конец периода. Начало включается только при `includingStart: true`.
+  `nextWorkingDay` по умолчанию ищет строго после даты. Отрицательный сдвиг идёт в прошлое.
+- Если для любой даты в расчёте нет подтверждённого выпуска, выбрасывается `BusinessCalendar.Failure.missingYear`.
+  Для старых вызовов `DateManager.isRealWorking`, `daysBetweenDates`, `dateAfterDays` и `nextWorkingAfter`
+  сохранены непроверенный архив исключений 2015–2021 годов и обычная пятидневка вне известных лет.
+  Для расчётов, где важна достоверность календаря, используйте `BusinessCalendar`.
 
 ## 🚀 Быстрый старт
 
@@ -119,7 +147,7 @@ let (date, description) = dateAfterDays(
 ```
 
 #### `nextWorkingAfter(_ date: Date) -> Date`
-Находит следующий рабочий день после указанной даты.
+Возвращает саму дату, если она рабочая, иначе ближайший рабочий день после неё.
 
 ```swift
 let nextWorkingDay = nextWorkingAfter(Date())
@@ -204,7 +232,7 @@ DateManager.shared.yearMonthsText(startDate: start, endDate: end) // Перио�
 Singleton с данными о праздниках: `HolidayData.shared`
 
 #### `specialDays: [SpecialDay]`
-Массив всех специальных дней (праздники, переносы) с 2015 по 2026 год.
+Исключения из пятидневки для совместимости со старым API. Включает архив и актуальные выпуски BusinessCalendar.
 
 ```swift
 struct SpecialDay {

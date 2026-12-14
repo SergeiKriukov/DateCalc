@@ -10,75 +10,19 @@ public func daysBetweenDates(country: String, region: String, subregion: String,
                       includeFirstDay: Bool) -> (Int, [Date], [Date], [Date], Bool, Date?) {
     let calendar = Calendar.current
     let dateManager = DateManager.shared
-    let holidayData = HolidayData.shared
     var allDays = [Date]()
     var workingDays = [Date]()
     var realWorkingDays = [Date]()
-    
-    // для реальных рабочих дней
-    func isWorking(_ date: Date) -> Bool {
-        if dateManager.isWorking(date) && !holidayStrings.contains(date.shortServerFormat) {
-            return true
-        }
-        if !dateManager.isWorking(date) && workingStrings.contains(date.shortServerFormat) {
-            return true
-        }
-        return false
-    }
-
-    // Список всех настоящих дней между датами
-    var holidayStrings: [String] {
-        holidayData.specialDays.filter{ !$0.isWorking }.map { $0.stringDate }
-    }
-    var workingStrings: [String] {
-        holidayData.specialDays.filter{ $0.isWorking }.map { $0.stringDate }
-    }
-
-    
-    // Разница между датами в днях
-    // Не имеет смысла, если мы считаем все дни, на их основе можно получить это число
     let daysDifference = calendar.dateComponents([.day], from: startDate, to: endDate).day ?? 0
-    
-    // Заполнение массива всех дней между начальной и конечной датами
-//    for i in 0...daysDifference {
-//        if let date = calendar.date(byAdding: .day, value: i, to: startDate) {
-//            allDays.append(date)
-//        }
-//    }
-    
-    // Фильтрация рабочих дней из всех дней
-//    for day in allDays {
-//        if !calendar.isDateInWeekend(day) {
-//            workingDays.append(day)
-//        }
-//    }
 
-
-    // Заполнение массива всех дней между начальной и конечной датами
     var current = startDate.nextDay
     while current.zeroHours <= endDate.zeroHours {
         allDays.append(current)
+        if current.isWorking { workingDays.append(current) }
+        if dateManager.isRealWorking(current) { realWorkingDays.append(current) }
         current = current.nextDay
     }
 
-    // Заполнение массива рабочих дней между начальной и конечной датами
-    current = startDate.nextDay
-    while current.zeroHours <= endDate.zeroHours {
-        if current.isWorking {
-            workingDays.append(current)
-        }
-        current = current.nextDay
-    }
-
-    // Заполнение массива реальных рабочих дней между начальной и конечной датами
-    current = startDate.nextDay
-    while current.zeroHours <= endDate.zeroHours {
-        if dateManager.isRealWorking(current.zeroHours) {
-            realWorkingDays.append(current)
-        }
-        current = current.nextDay
-    }
-    
     return (daysDifference, allDays, workingDays, realWorkingDays, false, nil)
 }
 
@@ -91,38 +35,6 @@ public func dateAfterDays(country: String, region: String, subregion: String,
                    directionFuture: Bool) -> (Date, String) {
     
     let dateManager = DateManager.shared
-    let holidayData = HolidayData.shared
-
-    // для реальных рабочих дней
-    func isWorking(_ date: Date) -> Bool {
-        if dateManager.isWorking(date) && !holidayStrings.contains(date.shortServerFormat) {
-            return true
-        }
-        if !dateManager.isWorking(date) && workingStrings.contains(date.shortServerFormat) {
-            return true
-        }
-        return false
-    }
-
-    func nextWorkingAfter(_ date: Date) -> Date {
-        var current = date
-        while !isWorking(current) {
-            current = current.nextDay
-        }
-        return current
-    }
-
-    
-    
-    // Список всех настоящих дней между датами
-    var holidayStrings: [String] {
-        holidayData.specialDays.filter{ !$0.isWorking }.map { $0.stringDate }
-    }
-    var workingStrings: [String] {
-        holidayData.specialDays.filter{ $0.isWorking }.map { $0.stringDate }
-    }
-
-    
     var dayType = ""
     var resultDate = initialDate
     var initDays = days
@@ -133,7 +45,7 @@ public func dateAfterDays(country: String, region: String, subregion: String,
             resultDate = resultDate.dayBefore
         }
         if workingDaysOnly {
-            if isWorking(resultDate) {
+            if dateManager.isRealWorking(resultDate) {
                 initDays -= 1
             }
         } else {
@@ -141,7 +53,7 @@ public func dateAfterDays(country: String, region: String, subregion: String,
         }
     }
 
-    if isWorking(resultDate) {
+    if dateManager.isRealWorking(resultDate) {
         dayType = "Это рабочий день"
     } else {
         let nextWorking = nextWorkingAfter(resultDate)

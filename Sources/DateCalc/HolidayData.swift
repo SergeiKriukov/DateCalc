@@ -1,27 +1,39 @@
-import SwiftUI
+import Foundation
 
+/// Совместимость с приложениями, использующими список исключений для пятидневки.
+/// Для расчётов с проверкой покрытия используйте BusinessCalendar.
 public final class HolidayData {
     public static let shared = HolidayData()
-    public var specialDays = [SpecialDay]()
-    
-    private init() {
-        composeSpecialDays()
+    private init() {}
+
+    private let lock = NSLock()
+    private var custom: [SpecialDay]?
+
+    public var specialDays: [SpecialDay] {
+        get {
+            if let custom = lock.withLock({ self.custom }) { return custom }
+            let calendar = BusinessCalendar.current
+            var result = archive.filter { calendar.years[Int($0.stringDate.prefix(4)) ?? 0] == nil }
+            for year in calendar.availableYears {
+                guard let days = calendar.years[year]?.days else { continue }
+                for day in days where day.isWorking != (day.weekday <= 5) || day.type == .publicHoliday {
+                    result.append(SpecialDay(stringDate: day.date, isWorking: day.isWorking))
+                }
+            }
+            return result
+        }
+        set { lock.withLock { custom = newValue } }
     }
 
-    // Дни, которые отличаются от других - рабочие выходные и нерабочие будни
-    // пока вносятся вручную
-    
-//    Пример формата:
-//    Перенести в 2023 году следующие выходные дни:
-//    с воскресенья 1 января на пятницу 24 февраля;
-//    с воскресенья 8 января на понедельник 8 мая.
-//    - это значит что день 2023-02-24 был рабочим, станет выходным:
- //   SpecialDay(stringDate: "2023-02-24", isWorking: false),
-    // при этом 1 января был выходным, но это официальный праздник, поэтому его перенесли
-    
-    
-    func composeSpecialDays() {
-        specialDays = [
+    func isWorking(_ date: Date) -> Bool {
+        let custom = lock.withLock { self.custom }
+        if custom == nil, let day = try? BusinessCalendar.current.day(on: date) { return day.isWorking }
+        let iso = date.shortServerFormat
+        return (custom ?? archive).first { $0.stringDate == iso }?.isWorking ?? date.isWorking
+    }
+
+    // Архив до начала выпусков BusinessCalendar. Не используется строгим API.
+    private let archive = [
             // 2015 - Стандартные праздники
             // Новогодние каникулы
             SpecialDay(stringDate: "2015-01-01", isWorking: false), // Новый год
@@ -159,107 +171,5 @@ public final class HolidayData {
             SpecialDay(stringDate: "2021-11-05", isWorking: false),
             SpecialDay(stringDate: "2021-12-31", isWorking: false),
             SpecialDay(stringDate: "2021-02-22", isWorking: false),
-
-            // 2022 - Стандартные праздники
-            // Новогодние каникулы
-            SpecialDay(stringDate: "2022-01-01", isWorking: false), // Новый год
-            SpecialDay(stringDate: "2022-01-02", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2022-01-03", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2022-01-04", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2022-01-05", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2022-01-06", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2022-01-07", isWorking: false), // Рождество Христово
-            SpecialDay(stringDate: "2022-01-08", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2022-02-23", isWorking: false), // День защитника Отечества
-            SpecialDay(stringDate: "2022-03-08", isWorking: false), // Международный женский день
-            SpecialDay(stringDate: "2022-05-01", isWorking: false), // Праздник Весны и Труда
-            SpecialDay(stringDate: "2022-05-09", isWorking: false), // День Победы
-            SpecialDay(stringDate: "2022-06-12", isWorking: false), // День России
-            SpecialDay(stringDate: "2022-11-04", isWorking: false), // День народного единства
-            SpecialDay(stringDate: "2022-05-03", isWorking: false),
-            SpecialDay(stringDate: "2022-05-10", isWorking: false),
-            SpecialDay(stringDate: "2022-03-07", isWorking: false),
-
-            // 2023 - Стандартные праздники
-            // Новогодние каникулы
-            SpecialDay(stringDate: "2023-01-01", isWorking: false), // Новый год
-            SpecialDay(stringDate: "2023-01-02", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2023-01-03", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2023-01-04", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2023-01-05", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2023-01-06", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2023-01-07", isWorking: false), // Рождество Христово
-            SpecialDay(stringDate: "2023-01-08", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2023-02-23", isWorking: false), // День защитника Отечества
-            SpecialDay(stringDate: "2023-03-08", isWorking: false), // Международный женский день
-            SpecialDay(stringDate: "2023-05-01", isWorking: false), // Праздник Весны и Труда
-            SpecialDay(stringDate: "2023-05-09", isWorking: false), // День Победы
-            SpecialDay(stringDate: "2023-06-12", isWorking: false), // День России
-            SpecialDay(stringDate: "2023-11-04", isWorking: false), // День народного единства
-            SpecialDay(stringDate: "2023-02-24", isWorking: false),
-            SpecialDay(stringDate: "2023-05-08", isWorking: false),
-            SpecialDay(stringDate: "2024-01-01", isWorking: false),
-            SpecialDay(stringDate: "2024-01-02", isWorking: false),
-            SpecialDay(stringDate: "2024-01-03", isWorking: false),
-            SpecialDay(stringDate: "2024-01-04", isWorking: false),
-            SpecialDay(stringDate: "2024-01-05", isWorking: false),
-            SpecialDay(stringDate: "2024-01-06", isWorking: false),
-            SpecialDay(stringDate: "2024-01-07", isWorking: false),
-            SpecialDay(stringDate: "2024-01-08", isWorking: false),
-            SpecialDay(stringDate: "2024-02-23", isWorking: false),
-            SpecialDay(stringDate: "2024-03-08", isWorking: false),
-            SpecialDay(stringDate: "2024-04-27", isWorking: true),
-            SpecialDay(stringDate: "2024-04-29", isWorking: false),
-            SpecialDay(stringDate: "2024-04-30", isWorking: false),
-            SpecialDay(stringDate: "2024-05-01", isWorking: false),
-            SpecialDay(stringDate: "2024-05-09", isWorking: false),
-            SpecialDay(stringDate: "2024-05-10", isWorking: false),
-            SpecialDay(stringDate: "2024-06-12", isWorking: false),
-            SpecialDay(stringDate: "2024-11-04", isWorking: false),
-            SpecialDay(stringDate: "2024-12-28", isWorking: true),
-            SpecialDay(stringDate: "2024-12-30", isWorking: false),
-            SpecialDay(stringDate: "2024-12-31", isWorking: false),
-            SpecialDay(stringDate: "2025-01-01", isWorking: false),
-            SpecialDay(stringDate: "2025-01-02", isWorking: false),
-            SpecialDay(stringDate: "2025-01-03", isWorking: false),
-            SpecialDay(stringDate: "2025-01-04", isWorking: false),
-            SpecialDay(stringDate: "2025-01-05", isWorking: false),
-            SpecialDay(stringDate: "2025-01-06", isWorking: false),
-            SpecialDay(stringDate: "2025-01-07", isWorking: false),
-            SpecialDay(stringDate: "2025-01-08", isWorking: false),
-            SpecialDay(stringDate: "2025-05-01", isWorking: false),
-            SpecialDay(stringDate: "2025-05-02", isWorking: false),
-            SpecialDay(stringDate: "2025-05-08", isWorking: false),
-            SpecialDay(stringDate: "2025-05-09", isWorking: false),
-            SpecialDay(stringDate: "2025-06-12", isWorking: false),
-            SpecialDay(stringDate: "2025-06-13", isWorking: false),
-            SpecialDay(stringDate: "2025-11-01", isWorking: true),
-            SpecialDay(stringDate: "2025-11-03", isWorking: false),
-            SpecialDay(stringDate: "2025-11-04", isWorking: false),
-            SpecialDay(stringDate: "2025-12-31", isWorking: false),
-
-            // 2026 - Стандартные праздники
-            // Новогодние каникулы
-            SpecialDay(stringDate: "2026-01-01", isWorking: false), // Новый год
-            SpecialDay(stringDate: "2026-01-02", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2026-01-03", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2026-01-04", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2026-01-05", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2026-01-06", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2026-01-07", isWorking: false), // Рождество Христово
-            SpecialDay(stringDate: "2026-01-08", isWorking: false), // Новогодние каникулы
-            SpecialDay(stringDate: "2026-02-23", isWorking: false), // День защитника Отечества
-            SpecialDay(stringDate: "2026-03-08", isWorking: false), // Международный женский день
-            SpecialDay(stringDate: "2026-05-01", isWorking: false), // Праздник Весны и Труда
-            SpecialDay(stringDate: "2026-05-09", isWorking: false), // День Победы
-            SpecialDay(stringDate: "2026-06-12", isWorking: false), // День России
-            SpecialDay(stringDate: "2026-11-04", isWorking: false), // День народного единства
-            // Переносы выходных дней 2026 года (Постановление Правительства РФ)
-            SpecialDay(stringDate: "2026-01-09", isWorking: false), // Перенос с субботы 3 января
-            SpecialDay(stringDate: "2026-12-31", isWorking: false), // Перенос с воскресенья 4 января
-
-        ]
-    }
-
-    
+    ]
 }

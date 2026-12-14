@@ -92,42 +92,11 @@ public final class DateManager {
         return working
     }
 
-    /// для реальных рабочих дней
+    /// Для неизвестных лет сохраняет поведение старого API (пятидневка).
     public func isRealWorking(_ date: Date) -> Bool {
-        let dateString = date.shortServerFormat
-        let isHoliday = holidayStrings.contains(dateString)
-        let isSpecialWorking = workingStrings.contains(dateString)
-        let isWeekdayWorking = isWorking(date)
-        
-        print("🔍 isRealWorking check:")
-        print("   Date: \(dateString)")
-        print("   Is weekday (Mon-Fri): \(isWeekdayWorking)")
-        print("   Is in holidayStrings: \(isHoliday)")
-        print("   Is in workingStrings: \(isSpecialWorking)")
-        print("   holidayStrings count: \(holidayStrings.count)")
-        
-        if isWeekdayWorking && !isHoliday {
-            print("   → Result: WORKING (weekday, not holiday)")
-            return true
-        }
-        if !isWeekdayWorking && isSpecialWorking {
-            print("   → Result: WORKING (weekend, but special working day)")
-            return true
-        }
-        print("   → Result: NOT WORKING")
-        return false
+        holidayData.isWorking(date)
     }
 
-    /// Список всех настоящих дней между датами
-    private var holidayStrings: [String] {
-        holidayData.specialDays.filter{ !$0.isWorking }.map { $0.stringDate }
-    }
-    private var workingStrings: [String] {
-        holidayData.specialDays.filter{ $0.isWorking }.map { $0.stringDate }
-    }
-
-    
-    
     public func nextAfter(_ date: Date, years: Int) -> Date {
         calendar.date(byAdding: .year, value: years, to: date) ?? Date()
     }
