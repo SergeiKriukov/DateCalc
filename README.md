@@ -349,24 +349,9 @@ let stillPositive = 10.absolute // 10
 #### `CalendarDataPoint`
 Точка данных для календаря (id, date, value).
 
-#### `LegalEvent`
-Юридические события с типичными сроками.
+#### `CourtProcedure`, `CourtFiling`, `Deadline`
 
-```swift
-struct LegalEvent {
-    let title: String  // Название события
-    let label: String  // Срок (например, "1 месяц")
-    let months: Int
-    let days: Int
-}
-```
-
-#### `legalEvents: [LegalEvent]`
-Предопределённые юридические события:
-- "Вынесено решение суда" (1 месяц)
-- "Вынесено определение об обеспечительных мерах" (15 рабочих дней)
-- "Вынесено апелляционное определение суда" (3 месяца)
-- "Вынесено кассационное определение суда" (3 месяца)
+`CourtProcedure` определяет вид производства и суд первой инстанции. Выбирайте действие из `procedure.filings`. У каждого действия есть `basis` с указанием, какой факт должен подтверждать дату. Старый массив `legalEvents` оставлен для совместимости и помечен устаревшим.
 
 #### `ExpirationPeriod`
 Перечисление периодов истечения срока.
@@ -436,23 +421,21 @@ extension Date {
 
 ### Работа с юридическими сроками
 
+Для подтверждённых фактов обычного арбитражного иска можно получить правило кассации после апелляции и вычислить дату.
+
 ```swift
-func calculateDeadline(from event: LegalEvent, startDate: Date) -> Date {
-    var resultDate = DateManager.shared.nextAfter(startDate, months: event.months)
-    resultDate = DateManager.shared.nextAfter(resultDate, days: event.days)
-
-    // Если последний день выпадает на выходной, переносим на следующий рабочий
-    if !DateManager.shared.isRealWorking(resultDate) {
-        resultDate = nextWorkingAfter(resultDate)
-    }
-
-    return resultDate
+func lastFilingDay(fullAppellateDecision: Date) async throws -> Date {
+    let rule = try await CourtRules.shared.rule(for: .arbitration, filing: .cassation)
+    let calendar = await BusinessCalendar.updated()
+    let period = try rule.calculate(event: fullAppellateDecision, outcome: "decision_upheld", calendar: calendar)
+    return period.due
 }
-
-// Использование
-let courtDecision = legalEvents[0] // Решение суда - 1 месяц
-let deadline = calculateDeadline(from: courtDecision, startDate: Date())
 ```
+
+- Поддерживаются обычное исковое, упрощённое и приказное производства по ГПК и АПК. Доступны только проверенные сочетания событий. Уведомление об обеспечении, получение приказа и изготовление полного акта — разные основания. Жалобу по делу мирового судьи после апелляции и заявление по дате публикации в упрощённом арбитражном производстве оставляем для отдельной проверки.
+- После выбора подтверждённых параметров клиент передаёт в `POST /api/workflow-selection/evaluate` только коды производства и суда. По выбранному коду загружает граф v3 с events.legalic.ru. Локальная копия используется до 10 минут. Без доступного подтверждённого правила, при неоднозначности или при необходимости дополнительного факта клиент возвращает ошибку.
+- Из графа читаются нормативные сроки для конкретной пары событий, ограничения по исходу, дате действия, суду и переносу. Граф описывает текущие правила. Для исторических дел отдельно проверяйте редакцию нормы. В приложениях macOS и iOS есть готовая форма `CourtDeadlineView(eventDate: $date)`.
+- Для заданного вручную периода используйте `try Deadline(event: date, value: count, unit: .working, calendar: calendar)`. Единицы — `.working`, `.calendar` и `.month`. День события исключён. `firstDay` — первый учтённый день, `nominal` — дата до переноса, `due` — итог. `rollover: .none` отключает перенос. Внешний предел можно передать как `limit`.
 
 ## 🎯 Продвинутые возможности
 
